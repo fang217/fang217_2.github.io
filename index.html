@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Math Challenge</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --accent: #38bdf8;
+    --good: #22c55e;
+    --bad: #ef4444;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+  }
+  .game {
+    background: var(--card);
+    padding: clamp(20px, 4vh, 48px) clamp(20px, 5vw, 64px);
+    width: 100%;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 50px rgba(0,0,0,.4);
+  }
+  h1 {
+    margin: 0 0 4px;
+    font-size: 1.5rem;
+    text-align: center;
+  }
+  .level {
+    text-align: center;
+    color: var(--accent);
+    font-weight: 600;
+    margin-bottom: 20px;
+  }
+  .stats {
+    display: flex;
+    justify-content: space-around;
+    margin-bottom: 20px;
+    font-size: .9rem;
+  }
+  .stats div { text-align: center; }
+  .stats .num { font-size: 1.4rem; font-weight: 700; display: block; }
+  .correct .num { color: var(--good); }
+  .wrong .num { color: var(--bad); }
+  .streak .num { color: var(--accent); }
+  .streak-dots {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+  .dot {
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #334155;
+    transition: background .2s;
+  }
+  .dot.on { background: var(--good); }
+  .question {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(2.6rem, 8vw, 5rem);
+    font-weight: 700;
+    text-align: center;
+    margin: 10px 0 24px;
+    letter-spacing: 2px;
+  }
+  .answers {
+    display: grid;
+    gap: 16px;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  button.ans {
+    font-size: clamp(1.6rem, 3vw, 2.4rem);
+    font-weight: 700;
+    padding: clamp(20px, 4vh, 36px);
+    border: 2px solid #6366f1;
+    border-radius: 14px;
+    background: #4f46e5;
+    color: #fff;
+    cursor: pointer;
+    box-shadow: 0 6px 0 #3730a3;
+    transition: transform .08s, box-shadow .08s, background .15s, border-color .15s;
+  }
+  button.ans:hover:not(:disabled) { background: #6366f1; transform: translateY(-2px); box-shadow: 0 8px 0 #3730a3; }
+  button.ans:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 #3730a3; }
+  button.ans:disabled { cursor: default; box-shadow: none; }
+  button.ans.right { background: var(--good); border-color: var(--good); color: #fff; }
+  button.ans.wrong { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .feedback {
+    text-align: center;
+    min-height: 24px;
+    margin-top: 18px;
+    font-weight: 600;
+  }
+  .controls {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    margin: 18px auto 0;
+    width: 100%;
+    max-width: 720px;
+  }
+  button.ctrl {
+    flex: 1;
+    font-size: 1rem;
+    background: #0f172a;
+    border: 1px solid #334155;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 14px;
+    border-radius: 10px;
+    transition: border-color .15s, color .15s, background .15s;
+  }
+  button.ctrl:hover { border-color: var(--accent); color: var(--text); }
+  button.ctrl.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: #0c2a3a;
+  }
+</style>
+</head>
+<body>
+  <div class="game">
+    <h1>🧮 Math Challenge</h1>
+    <div class="level" id="level">Level 1</div>
+
+    <div class="stats">
+      <div class="correct"><span class="num" id="correct">0</span>Correct</div>
+      <div class="wrong"><span class="num" id="wrong">0</span>Wrong</div>
+      <div class="streak"><span class="num" id="streak">0</span>Streak</div>
+    </div>
+
+    <div class="streak-dots" id="dots"></div>
+
+    <div class="question" id="question">…</div>
+    <div class="answers" id="answers"></div>
+    <div class="feedback" id="feedback"></div>
+    <div class="controls">
+      <button class="ctrl" id="reset">↻ Reset game</button>
+      <button class="ctrl" id="mix">Mixed mode: Off</button>
+    </div>
+  </div>
+
+<script>
+(function () {
+  const STREAK_TO_LEVEL_UP = 5;
+  let level = 1;
+  let correct = 0;
+  let wrong = 0;
+  let streak = 0;
+  let currentAnswer = null;
+  let locked = false;
+  let mixedMode = false;
+
+  const el = {
+    level: document.getElementById('level'),
+    correct: document.getElementById('correct'),
+    wrong: document.getElementById('wrong'),
+    streak: document.getElementById('streak'),
+    dots: document.getElementById('dots'),
+    question: document.getElementById('question'),
+    answers: document.getElementById('answers'),
+    feedback: document.getElementById('feedback'),
+    reset: document.getElementById('reset'),
+    mix: document.getElementById('mix'),
+  };
+
+  const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+  const pick = arr => arr[randInt(0, arr.length - 1)];
+
+  // The max operand size grows with the level, making questions progressively harder.
+  function maxFor(lvl) {
+    return 10 + (lvl - 1) * 8; // L1: 10, L2: 18, L3: 26, ...
+  }
+
+  // Evaluate numbers/operators arrays honoring × ÷ before + −.
+  function evaluate(nums, ops) {
+    nums = nums.slice();
+    ops = ops.slice();
+    // First pass: multiplication and division (left to right).
+    for (let i = 0; i < ops.length; ) {
+      if (ops[i] === '*' || ops[i] === '/') {
+        const v = ops[i] === '*' ? nums[i] * nums[i + 1] : nums[i] / nums[i + 1];
+        nums.splice(i, 2, v);
+        ops.splice(i, 1);
+      } else { i++; }
+    }
+    // Second pass: addition and subtraction.
+    let result = nums[0];
+    for (let i = 0; i < ops.length; i++) {
+      result = ops[i] === '+' ? result + nums[i + 1] : result - nums[i + 1];
+    }
+    return result;
+  }
+
+  const SYM = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+
+  // A single equation mixing several operations, e.g. 8 + 3 × 4 − 6.
+  function makeMixedQuestion() {
+    const max = maxFor(level);
+    const small = Math.max(3, Math.floor(max / 3)); // operand cap kept tractable
+    const opCount = level >= 4 ? 3 : 2;             // 3 ops (4 numbers) from level 4+
+    const allOps = ['+', '-', '*', '/'];
+
+    for (let attempt = 0; attempt < 400; attempt++) {
+      const ops = Array.from({ length: opCount }, () => pick(allOps));
+      const nums = [randInt(2, small)];
+      for (let i = 0; i < opCount; i++) nums.push(randInt(2, small));
+      const answer = evaluate(nums, ops);
+      // Keep only clean, non-negative, whole-number results.
+      if (Number.isInteger(answer) && answer >= 0 && answer <= 999) {
+        const text = nums
+          .map((n, i) => (i === 0 ? `${n}` : `${SYM[ops[i - 1]]} ${n}`))
+          .join(' ');
+        return { text, answer };
+      }
+    }
+    // Fallback: a guaranteed-clean simple sum.
+    const a = randInt(2, small), b = randInt(2, small);
+    return { text: `${a} + ${b}`, answer: a + b };
+  }
+
+  function makeQuestion() {
+    if (mixedMode) return makeMixedQuestion();
+    const max = maxFor(level);
+    // At higher levels, multiplication/division appear more often.
+    const ops = level >= 3 ? ['+', '-', '*', '/'] : ['+', '-', '*', '/'].slice(0, Math.min(4, 1 + level));
+    const op = pick(ops);
+    let a, b, answer, text;
+
+    switch (op) {
+      case '+':
+        a = randInt(1, max); b = randInt(1, max);
+        answer = a + b; text = `${a} + ${b}`;
+        break;
+      case '-':
+        a = randInt(1, max); b = randInt(1, max);
+        if (b > a) [a, b] = [b, a]; // keep result non-negative
+        answer = a - b; text = `${a} − ${b}`;
+        break;
+      case '*': {
+        // Scale factor size with level but keep it tractable.
+        const factorMax = Math.max(3, Math.floor(max / 3));
+        a = randInt(2, factorMax); b = randInt(2, factorMax);
+        answer = a * b; text = `${a} × ${b}`;
+        break;
+      }
+      case '/': {
+        // Build a clean division: answer * b = a, no remainders.
+        const factorMax = Math.max(3, Math.floor(max / 3));
+        b = randInt(2, factorMax);
+        answer = randInt(2, factorMax);
+        a = answer * b; text = `${a} ÷ ${b}`;
+        break;
+      }
+    }
+    return { text, answer };
+  }
+
+  function makeChoices(answer) {
+    const choices = new Set([answer]);
+    let guard = 0;
+    while (choices.size < 3 && guard++ < 50) {
+      // Distractors near the real answer.
+      const spread = Math.max(2, Math.round(Math.abs(answer) * 0.25) + 2);
+      let d = answer + randInt(-spread, spread);
+      if (d < 0) d = Math.abs(d) + 1;
+      if (d !== answer) choices.add(d);
+    }
+    // Fallback in case of collisions.
+    let n = answer + 1;
+    while (choices.size < 3) { choices.add(n++); }
+    return shuffle([...choices]);
+  }
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = randInt(0, i);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function renderDots() {
+    el.dots.innerHTML = '';
+    for (let i = 0; i < STREAK_TO_LEVEL_UP; i++) {
+      const d = document.createElement('div');
+      d.className = 'dot' + (i < streak ? ' on' : '');
+      el.dots.appendChild(d);
+    }
+  }
+
+  function updateStats() {
+    el.level.textContent = `Level ${level}`;
+    el.correct.textContent = correct;
+    el.wrong.textContent = wrong;
+    el.streak.textContent = streak;
+    renderDots();
+  }
+
+  function nextQuestion() {
+    locked = false;
+    el.feedback.textContent = '';
+    el.feedback.style.color = '';
+    const q = makeQuestion();
+    currentAnswer = q.answer;
+    el.question.textContent = q.text + ' = ?';
+    el.answers.innerHTML = '';
+    makeChoices(q.answer).forEach(choice => {
+      const btn = document.createElement('button');
+      btn.className = 'ans';
+      btn.textContent = choice;
+      btn.addEventListener('click', () => handleAnswer(choice, btn));
+      el.answers.appendChild(btn);
+    });
+  }
+
+  function handleAnswer(choice, btn) {
+    if (locked) return;
+    locked = true;
+    const buttons = [...el.answers.querySelectorAll('button')];
+    buttons.forEach(b => b.disabled = true);
+
+    if (choice === currentAnswer) {
+      btn.classList.add('right');
+      correct++;
+      streak++;
+      el.feedback.style.color = 'var(--good)';
+      if (streak >= STREAK_TO_LEVEL_UP) {
+        level++;
+        streak = 0;
+        el.feedback.textContent = `🎉 Correct! Leveling up to Level ${level}!`;
+      } else {
+        el.feedback.textContent = '✅ Correct!';
+      }
+    } else {
+      btn.classList.add('wrong');
+      buttons.find(b => Number(b.textContent) === currentAnswer)?.classList.add('right');
+      wrong++;
+      streak = 0;
+      el.feedback.style.color = 'var(--bad)';
+      el.feedback.textContent = `❌ Nope — the answer was ${currentAnswer}.`;
+    }
+    updateStats();
+    setTimeout(nextQuestion, 1100);
+  }
+
+  el.reset.addEventListener('click', () => {
+    level = 1; correct = 0; wrong = 0; streak = 0;
+    updateStats();
+    nextQuestion();
+  });
+
+  el.mix.addEventListener('click', () => {
+    mixedMode = !mixedMode;
+    el.mix.textContent = `Mixed mode: ${mixedMode ? 'On' : 'Off'}`;
+    el.mix.classList.toggle('active', mixedMode);
+    nextQuestion();
+  });
+
+  updateStats();
+  nextQuestion();
+})();
+</script>
+</body>
+</html>
